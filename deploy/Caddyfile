@@ -1,0 +1,40 @@
+# 사이트 주소. 기본은 도메인 그대로라 Caddy가 Let's Encrypt로 인증서를 자동 발급한다.
+#
+# 앞단에서 TLS를 이미 종료하는 환경(Tailscale Funnel 등)에서는 deploy/.env에
+# CADDY_SITE_ADDRESS=:80 을 넣는다 — 호스트명 없는 주소가 되어 Caddy의 자동 HTTPS가 꺼진다.
+# 그런 환경에서 인증서는 앞단이 발급하므로 Caddy가 받으려 하면 어차피 실패한다.
+# DOMAIN 자체는 항상 진짜 주소로 둔다(프론트 빌드·백엔드 CORS가 그 값을 쓴다).
+{$CADDY_SITE_ADDRESS} {
+	encode gzip
+
+	# REST API
+	handle /api/* {
+		reverse_proxy backend:8080
+	}
+
+	# STOMP(WebSocket) — Caddy는 Connection: Upgrade 헤더를 자동으로 인식해서
+	# 별도 설정 없이 웹소켓을 그대로 프록시한다.
+	handle /ws* {
+		reverse_proxy backend:8080
+	}
+
+	handle /actuator/health {
+		reverse_proxy backend:8080
+	}
+
+	# Swagger/OpenAPI (springdoc)
+	handle /swagger-ui/* {
+		reverse_proxy backend:8080
+	}
+	handle /v3/api-docs/* {
+		reverse_proxy backend:8080
+	}
+
+	# 나머지는 프론트 정적 파일 — React Router가 클라이언트 사이드 라우팅을 하므로
+	# 존재하지 않는 경로는 전부 index.html로 fallback.
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}
